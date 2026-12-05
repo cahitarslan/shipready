@@ -27,6 +27,14 @@ $root = Split-Path -Parent $PSScriptRoot
 $csproj = Join-Path $root 'src/App.Api/App.Api.csproj'
 if (-not ((Get-Content -LiteralPath $csproj -Raw) -match '<UserSecretsId>([^<]+)</UserSecretsId>')) { throw "no UserSecretsId in $csproj" }
 $projectId = $Matches[1]
+# The template ships the all-zero ID; a project made from it gets its own on the first run, so two
+# projects on one machine never share a secrets folder or user-secrets store.
+if ($projectId -eq '00000000-0000-0000-0000-000000000000') {
+    $projectId = [guid]::NewGuid().ToString()
+    $text = (Get-Content -LiteralPath $csproj -Raw) -replace '<UserSecretsId>[^<]*</UserSecretsId>', "<UserSecretsId>$projectId</UserSecretsId>"
+    [IO.File]::WriteAllText($csproj, $text, [Text.UTF8Encoding]::new($false))
+    Write-Host "set a new UserSecretsId in src/App.Api/App.Api.csproj"
+}
 $dir = Join-Path $HOME ".shipready-secrets/$projectId"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 

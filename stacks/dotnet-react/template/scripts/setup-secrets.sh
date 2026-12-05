@@ -8,6 +8,15 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # Secrets live OUTSIDE the working tree, in a folder named after the project's UserSecretsId.
 project_id=$(sed -nE 's#.*<UserSecretsId>([^<]+)</UserSecretsId>.*#\1#p' "$root/src/App.Api/App.Api.csproj")
 [ -n "$project_id" ] || { echo "no UserSecretsId in src/App.Api/App.Api.csproj" >&2; exit 1; }
+# The template ships the all-zero ID; a project made from it gets its own on the first run, so two
+# projects on one machine never share a secrets folder or user-secrets store.
+if [ "$project_id" = "00000000-0000-0000-0000-000000000000" ]; then
+  if command -v uuidgen >/dev/null 2>&1; then project_id=$(uuidgen | tr 'A-Z' 'a-z')
+  else project_id=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n' | sed -E 's/(.{8})(.{4})(.{4})(.{4})(.{12})/\1-\2-\3-\4-\5/'); fi
+  sed -i.bak -E "s#<UserSecretsId>[^<]*</UserSecretsId>#<UserSecretsId>$project_id</UserSecretsId>#" "$root/src/App.Api/App.Api.csproj"
+  rm -f "$root/src/App.Api/App.Api.csproj.bak"
+  echo "set a new UserSecretsId in src/App.Api/App.Api.csproj"
+fi
 dir="$HOME/.shipready-secrets/$project_id"
 mkdir -p "$dir"
 chmod 700 "$dir" 2>/dev/null || true
