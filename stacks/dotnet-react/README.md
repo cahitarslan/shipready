@@ -112,6 +112,21 @@ them would need a separate security-event table or a nullable actor; that is not
 - **Analyzers.** `AnalysisLevel` `latest-all` with warnings as errors. Turned off, each with a reason
   in `.editorconfig`: CA1515, CA2007, CA1062, CA1303 everywhere; CA1707, CA2234, CA2100 in tests.
 
+## Known issue: slow Playwright exit on Windows
+
+`npm --prefix web run test:e2e` can take minutes on Windows although the test itself takes a
+second. Measured on Windows 11 with Chrome (channel `chrome`) and Playwright 1.65.2: Chrome starts
+in about 0.5 s and the test ends normally, but Chrome's sandboxed network service creates
+`Default/Cache/No_Vary_Search`, `Default/Cache/Cache_Data` and `Default/Shared Dictionary/cache`
+in the temporary profile with an ACL that grants access only to its AppContainer SID. The user
+cannot delete them, so Playwright's temporary-directory cleanup in `browser.close()` keeps
+retrying and the worker hangs until its own timeout. The folders stay behind in
+`%TEMP%\playwright_chromiumdev_profile-*` (removing them needs `takeown` and `icacls`). Ruled
+out: `webServer` (none configured), browser launch time, the reporter. Not fixed: passing
+`--disable-features=NetworkServiceSandbox` did not change the ACLs; the bundled Playwright
+Chromium was not tried because it needs a browser download. The smoke test is not part of
+`commands.test` or CI, so hooks, preflight and CI are not slowed by it; Linux was not tried.
+
 ## Commands for CLAUDE.md
 
 The template's `CLAUDE.md` is already filled in. `shipready.json`:
