@@ -14,12 +14,18 @@ pwsh scripts/new-project.ps1 -Path D:\Projects\my-app     # from the shipready c
 bash scripts/new-project.sh ~/projects/my-app
 ```
 
-The script copies `template/`, adds core (`.shipready/`, `.claude/`, `lefthook.yml`, the security
-workflow), this pack's `ci/ci.yml` and `ci/dependabot.yml`, gives the API its own user-secrets ID,
-restores packages, runs `scripts/setup-secrets.*` (random local secrets in
-`~/.shipready-secrets/<UserSecretsId>/`, outside the project, recorded in `.env` as `SECRETS_DIR`,
-and the runtime database password in dotnet user-secrets), runs `git init` and
-`lefthook install`, and makes the first commit through the hooks. Options: `-SkipInstall`,
+The script copies `template/` (files tracked by git), adds core (`.shipready/`, `.claude/`,
+`lefthook.yml`, the security workflow), this pack's `ci/ci.yml` and `ci/dependabot.yml`, runs
+`git init` and `.shipready/scripts/first-run.*`, and makes the first commit through the hooks.
+first-run restores packages (`commands.install`) and runs `scripts/setup-secrets.*`, which gives
+the API its own user-secrets ID (replacing the template's all-zero one) and writes random local
+secrets to `~/.shipready-secrets/<UserSecretsId>/` (outside the project, recorded in `.env` as
+`SECRETS_DIR`) and the runtime database password to dotnet user-secrets; then it runs
+`lefthook install`.
+
+For a GitHub template repository with this pack, use
+`pwsh scripts/export-template.ps1 -Out <dir> -Stack dotnet-react`; whoever uses the template runs
+`.shipready/scripts/first-run.*` once per machine. Options: `-SkipInstall`,
 `-NoCommit` (`--skip-install`, `--no-commit` in bash). It is not packaged as a `dotnet new`
 template: a script already does the job in one command and also wires core and git, which a
 `dotnet new` template cannot.
@@ -66,7 +72,7 @@ Test file paths are relative to the generated project. "Implemented in" names th
 | SR-14 | `SecurityHeaderPolicies` (NetEscapades): CSP with `frame-ancestors 'none'`, nosniff, Referrer-Policy, X-Frame-Options | `Security/TransportAndHeaderTests.cs` :: `Responses_carry_security_headers` |
 | SR-15 | `MapOpenApi` and Scalar (`/docs`) only when `IsDevelopment()` | `Security/TransportAndHeaderTests.cs` :: `Api_docs_return_404_in_production` |
 | SR-16 | `AddProblemDetails`, `UseExceptionHandler`, `UseStatusCodePages` | `Security/ErrorAndLoggingTests.cs` :: `Unexpected_error_returns_generic_problem_with_trace_id_only` |
-| SR-17 | `AuditTrail` adds the row to the same SaveChanges; `AuditGuardInterceptor`; grants + trigger make it append-only | `Auditing/AuditTests.cs` :: `Operation_writes_audit_record_with_acting_user` (also `Runtime_database_role_cannot_change_or_delete_audit_rows`) |
+| SR-17 | `AuditTrail` adds the row to the same SaveChanges; `AuditGuardInterceptor`; grants + trigger make it append-only; registration (same transaction as the user row) and each successful sign-in are audited too | `Auditing/AuditTests.cs` :: `Operation_writes_audit_record_with_acting_user` (also `Runtime_database_role_cannot_change_or_delete_audit_rows`, `Registration_and_sign_in_write_audit_records`) |
 | SR-18 | `RequestLoggingMiddleware` (no headers, query or body), `LogSanitizer`, JSON console logs | `Security/ErrorAndLoggingTests.cs` :: `Logs_hold_no_credentials_and_neutralize_line_breaks` |
 | SR-19 | Identity password hashing (PBKDF2); no MD5/SHA-1 | Semgrep (core) |
 | SR-20 | Lock files (`packages.lock.json`, `package-lock.json`), NuGetAudit (moderate+ fails restore) | Trivy (core) |
@@ -77,8 +83,14 @@ Test file paths are relative to the generated project. "Implemented in" names th
 | SR-25, SR-26 | Not in the template | manual |
 
 Extra controls without an SR row: `State_changing_request_without_antiforgery_token_is_rejected`
-(CSRF), `Runtime_database_role_cannot_run_ddl` (least privilege, ADR 0003), `ArchitectureTests`
+(CSRF), `Registering_an_existing_email_answers_like_a_new_registration` (no account enumeration:
+register answers 204 whether or not the e-mail exists; a weak password is reported the same way
+for both), `Runtime_database_role_cannot_run_ddl` (least privilege, ADR 0003), `ArchitectureTests`
 (layering).
+
+Failed sign-ins and refused registrations are not audit rows: an audit row needs an authenticated
+actor (`AuditEntry` refuses an empty user ID), and for an unknown e-mail there is none. Recording
+them would need a separate security-event table or a nullable actor; that is not done.
 
 ## Decisions worth knowing
 
