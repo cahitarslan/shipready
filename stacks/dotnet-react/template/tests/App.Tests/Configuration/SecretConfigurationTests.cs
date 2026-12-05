@@ -13,7 +13,8 @@ public sealed partial class SecretConfigurationTests
     [Fact]
     public async Task App_refuses_to_start_without_the_database_password_secret()
     {
-        await using var factory = new AppFactory(new Dictionary<string, string?>());
+        // Only a log setting is added: no database settings and no secret are injected.
+        await using var factory = new AppFactory(new Dictionary<string, string?> { ["Logging:Console:LogLevel:Default"] = "None" });
 
         var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
 

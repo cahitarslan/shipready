@@ -39,5 +39,8 @@ public sealed class DatabaseOptions
         Username = Username,
         Password = Password,
         SslMode = SslMode,
+
+        // The chiseled runtime image has no Kerberos library; GSS encryption is not used here.
+        GssEncryptionMode = GssEncryptionMode.Disable,
     }.ConnectionString;
 }
