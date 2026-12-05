@@ -5,8 +5,9 @@
 #
 # Usage: run-project-command.sh <name>
 # Exit status: the command's own status; 0 with a notice when the command is not configured
-# (so a project can adopt shipready before it has, say, a formatter). Override a hook in
-# lefthook-local.yml when a project needs something different.
+# (so a project can adopt shipready before it has, say, a formatter). Set
+# SHIPREADY_REQUIRE_COMMAND=1 (CI does) to make a missing command an error instead.
+# Override a hook in lefthook-local.yml when a project needs something different.
 set -u
 
 name="${1:-}"
@@ -23,6 +24,10 @@ root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cfg="$root/shipready.json"
 
 if [ ! -f "$cfg" ]; then
+  if [ "${SHIPREADY_REQUIRE_COMMAND:-0}" = "1" ]; then
+    echo "shipready: no shipready.json at $root and SHIPREADY_REQUIRE_COMMAND=1" >&2
+    exit 1
+  fi
   echo "shipready: no shipready.json at $root; '$name' skipped"
   exit 0
 fi
@@ -38,6 +43,10 @@ elif [ $rc -ne 0 ]; then
 fi
 
 if [ -z "$cmd" ]; then
+  if [ "${SHIPREADY_REQUIRE_COMMAND:-0}" = "1" ]; then
+    echo "shipready: commands.$name is not set in shipready.json and SHIPREADY_REQUIRE_COMMAND=1" >&2
+    exit 1
+  fi
   echo "shipready: commands.$name is not set in shipready.json; skipped"
   exit 0
 fi

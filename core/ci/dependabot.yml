@@ -1,0 +1,33 @@
+# Dependabot template. Copy to .github/dependabot.yml.
+# Covers GitHub Actions (SHA pins are updated together with their version comment) and
+# Dockerfiles. A stack pack adds its package ecosystem below (for example npm, pip, nuget, gomod).
+# Note: Dependabot does not update image references inside workflow "run:" steps or in
+# .shipready/scripts/images.env; review those pins by hand when Dependabot updates the actions.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+
+  # Stack pack ecosystems go here, for example:
+  # - package-ecosystem: <ecosystem>
+  #   directory: /
+  #   schedule:
+  #     interval: weekly
+  #   commit-message:
+  #     prefix: build
