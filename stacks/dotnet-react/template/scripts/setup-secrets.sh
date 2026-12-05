@@ -13,7 +13,7 @@ mkdir -p "$dir"
 chmod 700 "$dir" 2>/dev/null || true
 
 # 32 random bytes from the OS CSPRNG, hex encoded: 256 bits, safe in any config syntax.
-new_secret() { openssl rand -hex 32 | tr -d '\n'; }
+new_secret() { openssl rand -hex 32 | tr -d '\r\n'; }  # native Windows openssl ends lines with CRLF
 
 echo "secrets folder: $dir"
 for name in postgres_superuser_password db_owner_password db_runtime_password https_certificate_password; do
@@ -33,12 +33,16 @@ else
   # outside the project and removed right after it is packed into the password-protected PFX.
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
+  # Git Bash: openssl is a native Windows program. MSYS_NO_PATHCONV keeps "/CN=localhost" intact,
+  # so file paths are converted explicitly with cygpath instead.
+  native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
   MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes \
-    -keyout "$work/key.pem" -out "$work/cert.pem" -subj "/CN=localhost" \
+    -keyout "$(native "$work/key.pem")" -out "$(native "$work/cert.pem")" -subj "/CN=localhost" \
     -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
     -addext "extendedKeyUsage=serverAuth" 2>/dev/null
-  openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" \
-    -out "$dir/https.pfx" -passout "file:$dir/https_certificate_password"
+  MSYS_NO_PATHCONV=1 openssl pkcs12 -export -keypbe AES-256-CBC -certpbe AES-256-CBC -macalg sha256 \
+    -inkey "$(native "$work/key.pem")" -in "$(native "$work/cert.pem")" \
+    -out "$(native "$dir/https.pfx")" -passout "file:$(native "$dir/https_certificate_password")"
   echo "created https.pfx (self-signed, localhost)"
 fi
 
