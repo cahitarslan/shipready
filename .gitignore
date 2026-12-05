@@ -1,0 +1,27 @@
+# Local verification sandbox (throwaway repos created while testing shipready)
+.tmp-verify/
+
+# Preflight output when preflight is run against this repository itself
+preflight-report.md
+
+# Secrets never enter the repository
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Editor and OS noise
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code personal settings
+.claude/settings.local.json
+lefthook-local.yml
