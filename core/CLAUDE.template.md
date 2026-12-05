@@ -4,6 +4,10 @@
 
 This project uses shipready. Requirements live in `.shipready/requirements.md`, the definition of
 done in `.shipready/definition-of-done.md`, the spec in `SPEC.md`, decisions in `docs/adr/`.
+When adding a technology stack or a security control, follow the stack pack guide in
+`.shipready/docs/STACK-PACK-GUIDE.md`: it gives the secure default and the test for each
+requirement. Do not edit `.shipready/`, `.claude/hooks/` or
+`.github/workflows/shipready-security.yml`; they are replaced when shipready core is updated.
 
 ## Commands
 
@@ -12,7 +16,8 @@ Keep this list and that file in sync.
 
 | Purpose | Command |
 | --- | --- |
-| Install dependencies | `<command>` |
+| Install dependencies (`commands.install`) | `<command>` |
+| First run on a machine | `pwsh .shipready/scripts/first-run.ps1` (or `bash .shipready/scripts/first-run.sh`) |
 | Build | `<command>` |
 | Lint and format check | `<command>` |
 | Format (write) | `<command>` |

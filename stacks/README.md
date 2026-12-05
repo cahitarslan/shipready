@@ -4,6 +4,11 @@ Layer 1 (`core/`) knows nothing about languages or frameworks. A stack pack is l
 the requirements in `core/requirements.md` into a working, secure-by-default project skeleton for
 one technology stack, with a test per control.
 
+The full contract, with the secure default and the test for every requirement, how each tool
+calls the pack's commands and how to run the acceptance and sabotage checks, is the
+[stack pack guide](../docs/STACK-PACK-GUIDE.md) ([Türkçe](../docs/STACK-PACK-GUIDE.tr.md)). This
+page is the summary.
+
 Packs:
 
 - [`dotnet-react/`](dotnet-react/README.md): ASP.NET Core 10 + EF Core + PostgreSQL 18 API with a
@@ -11,9 +16,11 @@ Packs:
   generated project with only the manual rows left.
 
 Create a project from a pack with `scripts/new-project.ps1 -Path <dir> [-Stack <name>]` or
-`scripts/new-project.sh <dir> [--stack <name>]`. The script expects `stacks/<name>/template/`
-and, optionally, `stacks/<name>/ci/ci.yml` and `stacks/<name>/ci/dependabot.yml`; a template
-may provide `scripts/setup-secrets.ps1` and `.sh`, which the script runs.
+`scripts/new-project.sh <dir> [--stack <name>]`, or export a GitHub template repository with
+`scripts/export-template.ps1 -Out <dir> -Stack <name>`. Both expect `stacks/<name>/template/`
+and, optionally, `stacks/<name>/ci/ci.yml` and `stacks/<name>/ci/dependabot.yml`, and copy only
+files tracked by git. A template may provide `scripts/setup-secrets.ps1` and `.sh`;
+`.shipready/scripts/first-run.*` runs them, together with `commands.install`.
 
 ## What a stack pack must provide
 
@@ -28,7 +35,8 @@ Put everything under `stacks/<name>/`.
 2. **A named test for every requirement whose Proof column contains `test`.** The test must fail
    when the control is removed. Tests live in the template, so a new project starts with them.
 3. **`shipready.json`** for the template:
-   - `commands.build`, `commands.lint`, `commands.test` (and optionally `commands.format`).
+   - `commands.build`, `commands.lint`, `commands.test` (and optionally `commands.format` and
+     `commands.install`, which first-run uses).
      They run in bash (hooks, CI) and in PowerShell 7 (`preflight.ps1`), so use commands that
      work in both, such as `dotnet test` or `npm test`.
    - `controls`: one entry per `test` requirement: `{ "SR-07": { "test": "<TestName>", "file": "<path>" } }`.
@@ -58,4 +66,4 @@ A pack is done when a project generated from it, with no further changes:
 
 - passes `preflight` with exit code 0, with only the `manual` rows left (SR-24 to SR-26), and
 - fails `preflight` when any single control is removed (try at least SR-04, SR-07, SR-12, SR-13,
-  SR-17), proving the tests are real.
+  SR-17), proving the tests are real. The guide's section 7 shows how to run this sabotage check.
