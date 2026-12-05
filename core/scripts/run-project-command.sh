@@ -49,7 +49,7 @@ if [ -z "$cmd" ]; then
     echo "shipready: commands.$name is $state in shipready.json and SHIPREADY_REQUIRE_COMMAND=1" >&2
     exit 1
   fi
-  echo "shipready: commands.$name is $state in shipready.json; skipped (preflight reports it as not set)"
+  echo "shipready: commands.$name is $state in shipready.json; skipped"
   exit 0
 fi
 
