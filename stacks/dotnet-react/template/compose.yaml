@@ -1,7 +1,7 @@
 # Local stack: PostgreSQL, a one-shot "migrate" job and the API (which also serves the React app).
 #   pwsh scripts/setup-secrets.ps1   (or: bash scripts/setup-secrets.sh)   once, creates secrets/
 #   docker compose up --build -d
-# Open https://localhost:8453 (self-signed certificate). Ports come from .env (see .env.example).
+# Open https://localhost:8543 (self-signed certificate). Ports come from .env (see .env.example).
 # No credential is written in this file: every password is a file in SECRETS_DIR, a folder
 # outside the working tree that the setup script creates and records in .env. Files are mounted
 # with Compose "secrets" and read by the app as /run/secrets/<ConfigKey>.
@@ -61,7 +61,7 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       ASPNETCORE_HTTPS_PORTS: "8443"
       Kestrel__Certificates__Default__Path: /run/secrets/https.pfx
-      HttpsRedirection__HttpsPort: "${HTTPS_HOST_PORT:-8453}"
+      HttpsRedirection__HttpsPort: "${HTTPS_HOST_PORT:-8543}"
       Database__Host: db
       Database__Port: "5432"
       Database__Name: app
@@ -77,7 +77,7 @@ services:
         target: Kestrel__Certificates__Default__Password
     ports:
       - "127.0.0.1:${HTTP_HOST_PORT:-8090}:8080"
-      - "127.0.0.1:${HTTPS_HOST_PORT:-8453}:8443"
+      - "127.0.0.1:${HTTPS_HOST_PORT:-8543}:8443"
     depends_on:
       db:
         condition: service_healthy

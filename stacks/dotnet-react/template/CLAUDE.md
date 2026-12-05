@@ -23,7 +23,7 @@ Keep this list and that file in sync.
 | All tests (needs Docker) | `dotnet test --solution App.slnx && npm --prefix web test` |
 | New migration | `dotnet ef migrations add <Name> --project src/App.Infrastructure --startup-project src/App.Api --output-dir Persistence/Migrations` |
 | Pending model changes | `dotnet ef migrations has-pending-model-changes --project src/App.Infrastructure --startup-project src/App.Api` |
-| Run the whole stack | `docker compose up --build -d` then `https://localhost:8453` |
+| Run the whole stack | `docker compose up --build -d` then `https://localhost:8543` |
 | Run locally | `docker compose up -d db migrate`, then `dotnet run --project src/App.Api` and `npm --prefix web run dev` |
 | Smoke test (stack running) | `npm --prefix web run test:e2e` |
 | Preflight (PowerShell) | `pwsh .shipready/scripts/preflight.ps1` |

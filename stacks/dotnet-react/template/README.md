@@ -11,7 +11,9 @@ pwsh scripts/setup-secrets.ps1        # or: bash scripts/setup-secrets.sh
 docker compose up --build -d          # db, one-shot migrate, api (serves the SPA)
 ```
 
-Open <https://localhost:8453> (self-signed certificate). `http://localhost:8090` redirects there.
+Open <https://localhost:8543> (self-signed certificate). `http://localhost:8090` redirects there.
+If a port cannot be bound (Windows reserves ranges; see
+`netsh interface ipv4 show excludedportrange protocol=tcp`), change it in `.env`.
 
 ## Develop
 

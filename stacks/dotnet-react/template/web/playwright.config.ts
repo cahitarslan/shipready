@@ -9,7 +9,7 @@ export default defineConfig({
   retries: 0,
   reporter: 'list',
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'https://localhost:8453',
+    baseURL: process.env.E2E_BASE_URL ?? 'https://localhost:8543',
     channel: 'chrome',
     headless: true,
     ignoreHTTPSErrors: true,
