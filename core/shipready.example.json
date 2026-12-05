@@ -1,0 +1,18 @@
+{
+  "commands": {
+    "build": "<command that builds the project, e.g. make build>",
+    "lint": "<command that fails on lint or format problems>",
+    "format": "<optional: command that checks formatting without changing files>",
+    "test": "<command that runs the whole automated test suite>"
+  },
+  "controls": {
+    "SR-04": { "test": "<TestName>", "file": "<path/to/test/file relative to the project root>" },
+    "SR-07": { "test": "<TestName>", "file": "<path/to/test/file>" }
+  },
+  "notApplicable": {
+    "SR-03": "<reason, e.g. the project has no browser or mobile client>"
+  },
+  "manual": {
+    "SR-25": "<link or path to the dated restore drill record>"
+  }
+}
