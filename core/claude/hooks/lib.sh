@@ -74,3 +74,29 @@ sr_find_gitleaks() {
   fi
   return 1
 }
+
+# sr_is_placeholder VALUE: true when VALUE is a template placeholder such as "<command ...>"
+# (starts with "<" and ends with ">"). Placeholders count as "not configured": hooks skip them,
+# preflight reports them as not set, never as pass.
+sr_is_placeholder() {
+  case "$1" in
+    "<"*">") return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# sr_find_lefthook: prints the path of a usable lefthook binary or returns 1 (same search order as
+# sr_find_gitleaks, without an override variable).
+sr_find_lefthook() {
+  if command -v lefthook >/dev/null 2>&1; then command -v lefthook; return 0; fi
+  local base="${LOCALAPPDATA:-}"
+  if [ -n "$base" ]; then
+    command -v cygpath >/dev/null 2>&1 && base=$(cygpath -u "$base")
+    local c
+    for c in "$base/Microsoft/WinGet/Links/lefthook.exe" \
+             "$base"/Microsoft/WinGet/Packages/evilmartians.lefthook_*/lefthook.exe; do
+      if [ -x "$c" ]; then printf '%s\n' "$c"; return 0; fi
+    done
+  fi
+  return 1
+}

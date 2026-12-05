@@ -188,6 +188,7 @@ run_project_command() {
   if [ -n "$cfg_error" ]; then CMD_STATUS[$name]="could not run"; CMD_CMD[$name]="$cfg_error"; return; fi
   cmd=$(cfg_get commands "$name")
   if [ -z "$cmd" ]; then CMD_STATUS[$name]="not configured"; CMD_CMD[$name]=""; return; fi
+  if sr_is_placeholder "$cmd"; then CMD_STATUS[$name]="placeholder"; CMD_CMD[$name]="$cmd"; return; fi
   CMD_CMD[$name]="$cmd"
   log "project $name: $cmd"
   ( cd "$target" && bash -c "$cmd" ) > "$tmp/cmd-$name.log" 2>&1
@@ -221,6 +222,7 @@ eval_token() {
         pass) ts=pass; te="$n command passed" ;;
         fail) ts=fail; te="$n command failed" ;;
         "not configured") ts=fail; te="commands.$n not set in shipready.json" ;;
+        placeholder) ts=fail; te="commands.$n is still a placeholder in shipready.json" ;;
         *) ts="could not run"; te="$n: ${CMD_CMD[$n]}" ;;
       esac ;;
     test)
@@ -230,17 +232,20 @@ eval_token() {
       local tname tfile
       tname=$(cfg_get controls "$id" test); tfile=$(cfg_get controls "$id" file)
       if [ -z "$tname" ] || [ -z "$tfile" ]; then ts=fail; te="no test mapped in shipready.json controls.$id"; return; fi
+      if sr_is_placeholder "$tname" || sr_is_placeholder "$tfile"; then ts=fail; te="controls.$id in shipready.json is still a placeholder"; return; fi
       if [ ! -f "$target/$tfile" ]; then ts=fail; te="mapped test file $tfile not found"; return; fi
       if ! grep -qF -- "$tname" "$target/$tfile"; then ts=fail; te="test $tname not found in $tfile"; return; fi
       case "${CMD_STATUS[test]}" in
         pass) ts=pass; te="test $tname in $tfile; test command passed" ;;
         fail) ts=fail; te="test $tname in $tfile; test command failed" ;;
         "not configured") ts=fail; te="test $tname in $tfile; commands.test not set" ;;
+        placeholder) ts=fail; te="test $tname in $tfile; commands.test is still a placeholder" ;;
         *) ts="could not run"; te="test command could not run" ;;
       esac ;;
     manual)
       if [ -n "$na" ]; then ts="not-applicable"; te="not applicable: $na"; return; fi
       local ev=""; ev=$(cfg_get manual "$id")
+      sr_is_placeholder "$ev" && ev=""
       ts=manual
       if [ -n "$ev" ]; then te="manual check; evidence: $ev"; else te="manual check; no evidence recorded in shipready.json manual.$id"; fi ;;
     *)
@@ -255,6 +260,7 @@ while IFS= read -r line; do
   IFS='|' read -r _ id _req _asvs proof _how _ <<< "$line"
   id=$(printf '%s' "$id" | tr -d ' \r'); proof=$(printf '%s' "$proof" | tr -d ' \r`')
   na=""; [ $has_cfg -eq 1 ] && na=$(cfg_get notApplicable "$id")
+  sr_is_placeholder "$na" && na=""   # a "<reason>" placeholder is not a reason
   final="not-applicable"; evidence=""
   IFS='+' read -r -a toks <<< "$proof"
   for tok in "${toks[@]}"; do

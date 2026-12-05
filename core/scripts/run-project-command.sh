@@ -4,8 +4,8 @@
 # Used by lefthook so the hook config stays language-agnostic.
 #
 # Usage: run-project-command.sh <name>
-# Exit status: the command's own status; 0 with a notice when the command is not configured
-# (so a project can adopt shipready before it has, say, a formatter). Set
+# Exit status: the command's own status; 0 with a notice when the command is not configured or
+# still a "<...>" placeholder (so a project can adopt shipready before it has, say, a formatter). Set
 # SHIPREADY_REQUIRE_COMMAND=1 (CI does) to make a missing command an error instead.
 # Override a hook in lefthook-local.yml when a project needs something different.
 set -u
@@ -42,12 +42,14 @@ elif [ $rc -ne 0 ]; then
   exit 1
 fi
 
+state="not set"
+if [ -n "$cmd" ] && sr_is_placeholder "$cmd"; then state="still a placeholder"; cmd=""; fi
 if [ -z "$cmd" ]; then
   if [ "${SHIPREADY_REQUIRE_COMMAND:-0}" = "1" ]; then
-    echo "shipready: commands.$name is not set in shipready.json and SHIPREADY_REQUIRE_COMMAND=1" >&2
+    echo "shipready: commands.$name is $state in shipready.json and SHIPREADY_REQUIRE_COMMAND=1" >&2
     exit 1
   fi
-  echo "shipready: commands.$name is not set in shipready.json; skipped"
+  echo "shipready: commands.$name is $state in shipready.json; skipped (preflight reports it as not set)"
   exit 0
 fi
 

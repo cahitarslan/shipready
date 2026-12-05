@@ -11,7 +11,8 @@
 # Rules:
 #   - stop_hook_active is true  -> exit 0. Claude is already continuing because of a Stop hook;
 #     blocking again could loop forever. Claude Code also caps consecutive continuations.
-#   - no shipready.json, or neither build nor test configured -> exit 0 (nothing to verify).
+#   - no shipready.json, or neither build nor test configured (missing or a "<...>" placeholder)
+#     -> exit 0 (nothing to verify).
 #   - inside git, the result is cached per working-tree fingerprint, so a Stop after a turn that
 #     changed nothing does not rebuild. The cache lives in .git/shipready-stop-ok.
 set -u
@@ -47,6 +48,9 @@ if [ $rc_b -eq 4 ] || [ $rc_t -eq 4 ]; then
   echo "shipready stop hook: shipready.json is not valid JSON. Fix it so build and test can be verified." >&2
   exit 2
 fi
+# "<...>" placeholders from the template count as not configured.
+sr_is_placeholder "$build" && build=""
+sr_is_placeholder "$test_cmd" && test_cmd=""
 [ -n "$build$test_cmd" ] || exit 0
 
 fingerprint=""

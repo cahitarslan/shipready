@@ -69,6 +69,11 @@ function Get-Cfg([string[]]$Keys) {
     return ($v | ConvertTo-Json -Compress -Depth 10)
 }
 
+function Test-Placeholder([string]$Value) {
+    # A template placeholder such as "<command ...>" counts as not configured, never as pass.
+    return $Value -match '^<.*>$'
+}
+
 function Invoke-Native {
     # Runs a native command; returns @{ Code; Out; Err } without throwing.
     param([string]$File, [string[]]$Arguments, [string]$WorkDir = $target)
@@ -192,6 +197,7 @@ foreach ($name in 'build', 'lint', 'test') {
     if ($cfgError) { $cmdStatus[$name] = 'could not run'; $cmdText[$name] = $cfgError; continue }
     $c = if ($cfg) { Get-Cfg @('commands', $name) } else { '' }
     if (-not $c) { $cmdStatus[$name] = 'not configured'; $cmdText[$name] = ''; continue }
+    if (Test-Placeholder $c) { $cmdStatus[$name] = 'placeholder'; $cmdText[$name] = $c; continue }
     $cmdText[$name] = $c
     Write-Log "project ${name}: $c"
     $r = Invoke-Native $shell @('-NoProfile', '-NonInteractive', '-Command', $c)
@@ -212,6 +218,7 @@ function Get-TokenResult([string]$Token, [string]$Id, [string]$NotApplicable) {
                 'pass' { return @('pass', "$n command passed") }
                 'fail' { return @('fail', "$n command failed") }
                 'not configured' { return @('fail', "commands.$n not set in shipready.json") }
+                'placeholder' { return @('fail', "commands.$n is still a placeholder in shipready.json") }
                 default { return @('could not run', "${n}: $($cmdText[$n])") }
             }
         }
@@ -221,6 +228,7 @@ function Get-TokenResult([string]$Token, [string]$Id, [string]$NotApplicable) {
             if (-not $cfg) { return @('fail', 'no shipready.json, so no test is mapped') }
             $tname = Get-Cfg @('controls', $Id, 'test'); $tfile = Get-Cfg @('controls', $Id, 'file')
             if (-not $tname -or -not $tfile) { return @('fail', "no test mapped in shipready.json controls.$Id") }
+            if ((Test-Placeholder $tname) -or (Test-Placeholder $tfile)) { return @('fail', "controls.$Id in shipready.json is still a placeholder") }
             $full = Join-Path $target $tfile
             if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return @('fail', "mapped test file $tfile not found") }
             if (-not (Select-String -LiteralPath $full -SimpleMatch -Pattern $tname -Quiet)) { return @('fail', "test $tname not found in $tfile") }
@@ -228,12 +236,14 @@ function Get-TokenResult([string]$Token, [string]$Id, [string]$NotApplicable) {
                 'pass' { return @('pass', "test $tname in $tfile; test command passed") }
                 'fail' { return @('fail', "test $tname in $tfile; test command failed") }
                 'not configured' { return @('fail', "test $tname in $tfile; commands.test not set") }
+                'placeholder' { return @('fail', "test $tname in $tfile; commands.test is still a placeholder") }
                 default { return @('could not run', 'test command could not run') }
             }
         }
         '^manual$' {
             if ($NotApplicable) { return @('not-applicable', "not applicable: $NotApplicable") }
             $ev = if ($cfg) { Get-Cfg @('manual', $Id) } else { '' }
+            if (Test-Placeholder $ev) { $ev = '' }
             if ($ev) { return @('manual', "manual check; evidence: $ev") }
             return @('manual', "manual check; no evidence recorded in shipready.json manual.$Id")
         }
@@ -249,6 +259,7 @@ foreach ($line in Get-Content -LiteralPath $Requirements) {
     $id = $cells[1].Trim()
     $proof = $cells[4].Trim().Trim('`')
     $na = if ($cfg) { Get-Cfg @('notApplicable', $id) } else { '' }
+    if (Test-Placeholder $na) { $na = '' }  # a "<reason>" placeholder is not a reason
     $final = 'not-applicable'; $evidence = @()
     foreach ($tok in $proof.Split('+')) {
         $res = Get-TokenResult $tok.Trim() $id $na
