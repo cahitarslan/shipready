@@ -62,7 +62,7 @@ public static class TestUsers
 
         using (var register = await http.PostAsJsonAsync("/api/auth/register", new { email, password }))
         {
-            Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, register.StatusCode);
         }
 
         await LoginAsync(http, email, password);

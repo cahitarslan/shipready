@@ -87,6 +87,35 @@ public sealed partial class AuthenticationTests(PostgresFixture db)
         Assert.Empty(accounts!);
     }
 
+    /// <summary>No account enumeration: registering an e-mail that already has an account answers exactly like a new one.</summary>
+    [Fact]
+    public async Task Registering_an_existing_email_answers_like_a_new_registration()
+    {
+        await using var factory = new AppFactory(db.Settings());
+        using var client = factory.CreateHttpsClient();
+        await TestUsers.RefreshCsrfTokenAsync(client);
+        var email = TestUsers.NewEmail();
+        var password = TestUsers.NewPassword();
+
+        using var fresh = await client.PostAsJsonAsync("/api/auth/register", new { email, password }, TestContext.Current.CancellationToken);
+        using var again = await client.PostAsJsonAsync("/api/auth/register", new { email, password = TestUsers.NewPassword() }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, fresh.StatusCode);
+        Assert.Equal(fresh.StatusCode, again.StatusCode);
+        Assert.Equal(
+            await fresh.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
+            await again.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        // A weak password is refused the same way for a taken and for a free address.
+        using var weakTaken = await client.PostAsJsonAsync("/api/auth/register", new { email, password = "short" }, TestContext.Current.CancellationToken);
+        using var weakFree = await client.PostAsJsonAsync("/api/auth/register", new { email = TestUsers.NewEmail(), password = "short" }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, weakTaken.StatusCode);
+        Assert.Equal(weakFree.StatusCode, weakTaken.StatusCode);
+
+        // The second registration changed nothing: the original password still signs in.
+        await TestUsers.LoginAsync(client, email, password);
+    }
+
     private static async Task<HttpStatusCode> MeStatusAsync(HttpClient client, string cookieName, string cookieValue)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");

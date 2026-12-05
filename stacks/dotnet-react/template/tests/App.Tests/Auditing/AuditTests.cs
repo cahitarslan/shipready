@@ -18,7 +18,7 @@ public sealed class AuditTests(PostgresFixture db)
         using var transfer = await user.TransferAsync(from.Id, to.Id, 20m, "audit-" + Guid.NewGuid().ToString("N"));
         var transferId = (await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<TransferDto>(transfer.Content, TestContext.Current.CancellationToken))!.Id;
 
-        var rows = await ReadAuditAsync(user.UserId);
+        var rows = (await ReadAuditAsync(user.UserId)).Where(r => !r.Action.StartsWith("user.", StringComparison.Ordinal)).ToList();
 
         Assert.Equal(3, rows.Count);
         Assert.Contains(rows, r => r.Action == "account.opened" && r.EntityType == "Account" && r.EntityId == from.Id.ToString());
@@ -31,6 +31,21 @@ public sealed class AuditTests(PostgresFixture db)
             Assert.Equal(TimeSpan.Zero, row.OccurredAt.Offset);
             Assert.False(string.IsNullOrWhiteSpace(row.CorrelationId));
         }
+    }
+
+    /// <summary>Registration and each successful sign-in leave an audit row naming the user.</summary>
+    [Fact]
+    public async Task Registration_and_sign_in_write_audit_records()
+    {
+        await using var factory = new AppFactory(db.Settings());
+        using var user = await TestUsers.SignUpAsync(factory);
+        await TestUsers.LoginAsync(user.Http, user.Email, user.Password);
+
+        var rows = await ReadAuditAsync(user.UserId);
+
+        Assert.Single(rows, r => r.Action == "user.registered" && r.EntityType == "User" && r.EntityId == user.UserId.ToString());
+        Assert.Equal(2, rows.Count(r => r.Action == "user.signed_in" && r.EntityId == user.UserId.ToString()));
+        Assert.All(rows, r => Assert.False(string.IsNullOrWhiteSpace(r.CorrelationId)));
     }
 
     /// <summary>The runtime role the app connects with cannot change the schema.</summary>

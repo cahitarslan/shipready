@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using App.Api.Security;
+using App.Application.Abstractions;
+using App.Application.Common;
 using App.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -41,37 +43,83 @@ public static class AuthEndpoints
         return TypedResults.Ok(new AntiforgeryTokenResponse(tokens.RequestToken ?? string.Empty));
     }
 
-    private static async Task<Results<Created, ValidationProblem>> RegisterAsync(CredentialsRequest request, UserManager<AppUser> users)
+    /// <summary>
+    /// Creates the user and its "user.registered" audit row in one transaction. An e-mail that is
+    /// already registered gets exactly the same 204 answer as a new one, so the endpoint cannot be
+    /// used to find out who has an account; the SPA then signs in, which fails with the generic
+    /// "Invalid email or password" unless the caller knows the existing password.
+    /// </summary>
+    private static async Task<Results<NoContent, ValidationProblem>> RegisterAsync(
+        CredentialsRequest request,
+        UserManager<AppUser> users,
+        IUnitOfWork unitOfWork,
+        IAuditTrail audit,
+        HttpContext context)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["Email and password are required."] });
         }
 
-        var user = new AppUser { UserName = request.Email.Trim(), Email = request.Email.Trim() };
-        var result = await users.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+        var email = request.Email.Trim();
+        var user = new AppUser { Id = Guid.CreateVersion7(), UserName = email, Email = email };
+        IdentityError[] errors = [];
+        var outcome = await unitOfWork.ExecuteInTransactionAsync(
+            async _ =>
             {
-                ["credentials"] = [.. result.Errors.Select(e => e.Description)],
-            });
+                var result = await users.CreateAsync(user, request.Password);
+                if (!result.Succeeded)
+                {
+                    errors = [.. result.Errors];
+                    return Result<Guid>.Fail(Failure.Validation("credentials", "rejected"));
+                }
+
+                audit.Record(new Actor(user.Id, context.GetCorrelationId()), "user.registered", "User", user.Id.ToString(), null);
+                return Result<Guid>.Success(user.Id);
+            },
+            context.RequestAborted);
+
+        // Identity validates the password before it looks for duplicates, so a weak password is
+        // reported the same way whether or not the e-mail exists.
+        var visible = errors.Where(e => e.Code is not ("DuplicateUserName" or "DuplicateEmail")).ToList();
+        if (outcome.IsSuccess || visible.Count == 0)
+        {
+            return TypedResults.NoContent();
         }
 
-        return TypedResults.Created();
+        return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["credentials"] = [.. visible.Select(e => e.Description)],
+        });
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> LoginAsync(CredentialsRequest request, SignInManager<AppUser> signIn)
+    private static async Task<Results<NoContent, ProblemHttpResult>> LoginAsync(
+        CredentialsRequest request,
+        SignInManager<AppUser> signIn,
+        IUnitOfWork unitOfWork,
+        IAuditTrail audit,
+        HttpContext context)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
         {
             return InvalidCredentials();
         }
 
-        var result = await signIn.PasswordSignInAsync(request.Email.Trim(), request.Password, isPersistent: false, lockoutOnFailure: true);
+        var email = request.Email.Trim();
+        var result = await signIn.PasswordSignInAsync(email, request.Password, isPersistent: false, lockoutOnFailure: true);
 
         // One generic answer for unknown user, wrong password and lockout: no account enumeration.
-        return result.Succeeded ? TypedResults.NoContent() : InvalidCredentials();
+        // Failed attempts are not audit rows: an audit row needs an authenticated actor (SR-17).
+        if (!result.Succeeded)
+        {
+            return InvalidCredentials();
+        }
+
+        var user = await signIn.UserManager.FindByNameAsync(email)
+            ?? throw new InvalidOperationException("A user that just signed in was not found.");
+        audit.Record(new Actor(user.Id, context.GetCorrelationId()), "user.signed_in", "User", user.Id.ToString(), null);
+        await unitOfWork.SaveChangesAsync(context.RequestAborted);
+        return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> LogoutAsync(SignInManager<AppUser> signIn)
