@@ -27,7 +27,7 @@ parse it. It holds one or more tokens joined by `+`:
 | Token | Meaning | Preflight status |
 | --- | --- | --- |
 | `gitleaks` | gitleaks finds nothing in the working tree and the full git history | pass / fail / could not run |
-| `semgrep` | Semgrep CE (registry ruleset `p/default`) reports no finding | pass / fail / could not run |
+| `semgrep` | Semgrep CE (registry ruleset `p/default`) reports no finding at all; any finding fails every requirement that uses this token, whatever its topic | pass / fail / could not run |
 | `trivy` | Trivy fs reports no HIGH or CRITICAL vulnerability or misconfiguration | pass / fail / could not run |
 | `hadolint` | hadolint reports nothing for every Dockerfile; not-applicable when there is none | pass / fail / could not run / not-applicable |
 | `cmd-build`, `cmd-lint`, `cmd-test` | the project command of that name in `shipready.json` exits 0; fail when it is missing | pass / fail |
