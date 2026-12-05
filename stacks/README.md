@@ -4,9 +4,16 @@ Layer 1 (`core/`) knows nothing about languages or frameworks. A stack pack is l
 the requirements in `core/requirements.md` into a working, secure-by-default project skeleton for
 one technology stack, with a test per control.
 
-Planned packs:
+Packs:
 
-- `dotnet-react/`: placeholder, not built yet.
+- [`dotnet-react/`](dotnet-react/README.md): ASP.NET Core 10 + EF Core + PostgreSQL 18 API with a
+  React + TypeScript SPA. Every `test` requirement has a named test; preflight passes on a
+  generated project with only the manual rows left.
+
+Create a project from a pack with `scripts/new-project.ps1 -Path <dir> [-Stack <name>]` or
+`scripts/new-project.sh <dir> [--stack <name>]`. The script expects `stacks/<name>/template/`
+and, optionally, `stacks/<name>/ci/ci.yml` and `stacks/<name>/ci/dependabot.yml`; a template
+may provide `scripts/setup-secrets.ps1` and `.sh`, which the script runs.
 
 ## What a stack pack must provide
 

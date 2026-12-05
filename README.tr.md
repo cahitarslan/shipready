@@ -19,6 +19,33 @@ güvenli şablonlar, her kontrol için bir test ve sessizce atlanamayan kapılar
 | 1. core | `core/` | Dilden bağımsız: gereksinimler, bitti tanımı, spec ve ADR şablonları, Claude Code ayarları ve hook'ları, güvenlik inceleme ajanı, git hook'ları, CI güvenlik iş akışı, preflight puanlaması. |
 | 2. stack paketleri | `stacks/<ad>/` | Her teknoloji yığını için bir tane: her gereksinim için isimli bir test içeren güvenli proje şablonu ve bunu 1. katmana bağlayan `shipready.json`. Bkz. [stacks/README.md](stacks/README.md). |
 
+Hazır stack paketleri:
+
+| Paket | Yığın | Doküman |
+| --- | --- | --- |
+| `dotnet-react` | ASP.NET Core 10, EF Core, PostgreSQL 18, React 19 + TypeScript (Vite) | [stacks/dotnet-react/README.md](stacks/dotnet-react/README.md) |
+
+## Tek komutla yeni proje oluşturmak
+
+```powershell
+pwsh scripts/new-project.ps1 -Path D:\Projects\my-app            # PowerShell 7
+```
+
+```bash
+bash scripts/new-project.sh ~/projects/my-app                     # bash / Git Bash
+```
+
+Bu komut `dotnet-react` şablonunu kopyalar (başka bir paket için `-Stack` / `--stack`), core'u
+ekler (`.shipready/`, `.claude/`, `lefthook.yml`, CI iş akışları, Dependabot), paketleri geri
+yükler, git'e asla girmeyen yerel gizli değerleri üretir, `git init` ve `lefthook install`
+çalıştırır ve ilk commit'i hook'lardan geçirerek yapar. Sonra:
+
+```bash
+cd my-app
+docker compose up --build -d
+pwsh .shipready/scripts/preflight.ps1
+```
+
 ## core içinde ne var
 
 | Yol | Amaç |
@@ -44,7 +71,7 @@ güvenli şablonlar, her kontrol için bir test ve sessizce atlanamayan kapılar
 - Docker: Semgrep, Trivy ve hadolint sabitlenmiş imajlar olarak çalışır; başka bir şey kurulmaz
 - Bash betiklerinin `shipready.json` okuyabilmesi için jq, Python veya Node
 
-## core'u yeni bir projeye almak
+## core'u stack paketi olmadan almak
 
 Yeni projenin kök klasöründe, bu depo `$SHIPREADY` yolunda klonlanmışken (Windows'ta Git Bash):
 
@@ -74,7 +101,7 @@ Sonra:
 3. `preflight-report.md` dosyasını `.gitignore` içine ekleyin ya da teslim kanıtı olarak bilerek commit edin.
 4. GitHub'da varsayılan dal için tek zorunlu durum kontrolü olarak `ci-ok` seçin.
 
-Bir stack paketi varsa boş başlamak yerine paketin şablonunu kullanın; testler ve `shipready.json` içinde hazır gelir.
+Bir stack paketi varsa bunun yerine `scripts/new-project.*` kullanın; şablonda testler ve doldurulmuş bir `shipready.json` hazır gelir.
 
 ### Sonradan senkronize etmek
 

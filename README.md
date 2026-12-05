@@ -19,6 +19,33 @@ each control, and gates that cannot be skipped quietly.
 | 1. core | `core/` | Language-agnostic: requirements, definition of done, spec and ADR templates, Claude Code settings and hooks, a security reviewer agent, git hooks, CI security workflow, preflight scoring. |
 | 2. stack packs | `stacks/<name>/` | One per technology stack: a secure project template with a named test per requirement and a `shipready.json` that wires it into layer 1. See [stacks/README.md](stacks/README.md). |
 
+Available stack packs:
+
+| Pack | Stack | Docs |
+| --- | --- | --- |
+| `dotnet-react` | ASP.NET Core 10, EF Core, PostgreSQL 18, React 19 + TypeScript (Vite) | [stacks/dotnet-react/README.md](stacks/dotnet-react/README.md) |
+
+## Create a new project in one command
+
+```powershell
+pwsh scripts/new-project.ps1 -Path D:\Projects\my-app            # PowerShell 7
+```
+
+```bash
+bash scripts/new-project.sh ~/projects/my-app                     # bash / Git Bash
+```
+
+This copies the `dotnet-react` template (choose another pack with `-Stack` / `--stack`), adds
+core (`.shipready/`, `.claude/`, `lefthook.yml`, CI workflows, Dependabot), restores packages,
+generates local secrets that never enter git, runs `git init` and `lefthook install`, and makes
+the first commit through the hooks. Then:
+
+```bash
+cd my-app
+docker compose up --build -d
+pwsh .shipready/scripts/preflight.ps1
+```
+
 ## What is in core
 
 | Path | Purpose |
@@ -44,7 +71,7 @@ each control, and gates that cannot be skipped quietly.
 - Docker, for Semgrep, Trivy and hadolint, which run as pinned images; nothing else is installed
 - jq, Python or Node, so the bash scripts can read `shipready.json`
 
-## Adopt core in a new project
+## Adopt core without a stack pack
 
 Run from the new project's root, with this repository checked out at `$SHIPREADY`
 (Git Bash on Windows):
@@ -74,8 +101,8 @@ Then:
 3. Add `preflight-report.md` to `.gitignore`, or commit it deliberately as delivery evidence.
 4. In GitHub, make `ci-ok` the only required status check on the default branch.
 
-With a stack pack, use the pack's template instead of starting empty; it already contains the
-tests and `shipready.json`.
+With a stack pack, use `scripts/new-project.*` instead; the template already contains the tests
+and a filled-in `shipready.json`.
 
 ### Sync later
 
