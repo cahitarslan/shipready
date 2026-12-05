@@ -36,15 +36,68 @@ bash scripts/new-project.sh ~/projects/my-app                     # bash / Git B
 ```
 
 This copies the `dotnet-react` template (choose another pack with `-Stack` / `--stack`), adds
-core (`.shipready/`, `.claude/`, `lefthook.yml`, CI workflows, Dependabot), restores packages,
-generates local secrets that never enter git, runs `git init` and `lefthook install`, and makes
-the first commit through the hooks. Then:
+core (`.shipready/`, `.claude/`, `lefthook.yml`, CI workflows, Dependabot), runs `git init` and
+`.shipready/scripts/first-run` (restores packages, generates local secrets that never enter git,
+runs `lefthook install`), and makes the first commit through the hooks. Then:
 
 ```bash
 cd my-app
 docker compose up --build -d
 pwsh .shipready/scripts/preflight.ps1
 ```
+
+## GitHub template repositories and how updates flow
+
+GitHub "template repositories" copy a repository as it is, so a template repository must already
+have the adopted layout (`.shipready/`, `.claude/`, `lefthook.yml`, `.github/`, `CLAUDE.md`,
+`SPEC.md`, `shipready.json`, ...), not the `core/` source layout of this repository. The export
+script writes exactly that:
+
+```powershell
+pwsh scripts/export-template.ps1 -Out D:\Projects\shipready-template                          # technology-agnostic
+pwsh scripts/export-template.ps1 -Out D:\Projects\shipready-dotnet-react -Stack dotnet-react  # with a stack pack
+```
+
+```bash
+bash scripts/export-template.sh --out ~/src/shipready-template
+bash scripts/export-template.sh --out ~/src/shipready-dotnet-react --stack dotnet-react
+```
+
+The export copies only files tracked by git, refuses a checkout with uncommitted changes (unless
+`-AllowDirty` / `--allow-dirty`), and is deterministic: the same commit gives the same files.
+`.shipready/VERSION` records the source commit and the stack. It does **not** run secret setup,
+`git init`, `lefthook install` or a commit; whoever clicks "Use this template" runs
+`.shipready/scripts/first-run.ps1` (or `.sh`) once per machine, and the template's README
+explains the steps after that. The technology-agnostic template ships placeholder commands in
+`shipready.json`; preflight reports them as not set (FAIL), never as pass.
+
+How updates flow:
+
+1. **This repository is the only source of truth.** Core, stack packs and the template-only files
+   (`agnostic/`) are changed here, committed, and nowhere else.
+2. **Template repositories are generated, never edited by hand.** To publish a change, check out
+   the template repository and regenerate it in place:
+   `pwsh scripts/export-template.ps1 -Out <template checkout> [-Stack <name>] -Force`
+   (`-Force` deletes everything except `.git` first, so removed files disappear too), review
+   `git diff` there, commit and push. Its `.shipready/VERSION` then names the shipready commit.
+   A hand edit in a template repository would be lost at the next export, which is the point:
+   fixes go to shipready first.
+3. **Existing projects pull a newer core with `sync-core`.** A project made from a template (or
+   with `new-project`) does not follow later template changes on its own. From an up-to-date
+   shipready checkout run
+   `pwsh scripts/sync-core.ps1 -Project <project>` (or `bash scripts/sync-core.sh <project>`).
+   It needs a clean git working tree in the project, replaces the core-owned files
+   (`.shipready/`, `.claude/hooks/`, `.claude/agents/security-reviewer.md`,
+   `.github/workflows/shipready-security.yml`), updates `.shipready/VERSION`, and lists the
+   project-owned files that started as shipready copies and now differ (`.claude/settings.json`,
+   `lefthook.yml`, `ci.yml`, `dependabot.yml`) with the command to compare them; merge those by
+   hand. Review `git diff`, run preflight, commit. Stack template code (the application itself)
+   is never synced: once created, it belongs to the project.
+
+Why this way: a generated template cannot drift from shipready, every template and project can
+say which shipready commit it carries, and the split between files shipready owns and files the
+project owns keeps a sync from overwriting project work. A git-subtree or submodule setup was not
+chosen because it would put shipready's source layout and history into every project.
 
 ## What is in core
 
@@ -60,7 +113,16 @@ pwsh .shipready/scripts/preflight.ps1
 | `core/lefthook.yml` | Git hooks: gitleaks on staged changes plus format and lint before commit, tests before push. |
 | `core/ci/` | Reusable GitHub Actions security workflow, a caller template with the single required `ci-ok` job, and a Dependabot template. |
 | `core/scripts/preflight.ps1`, `core/scripts/preflight.sh` | One command that scans a project and writes `preflight-report.md` with a status per requirement. |
-| `core/shipready.example.json` | Example of the per-project config file. |
+| `core/scripts/first-run.ps1`, `core/scripts/first-run.sh` | First run of a project on a machine: `git init` if needed, `commands.install`, the stack's secret setup, `lefthook install`, next steps. |
+| `core/shipready.example.json` | The per-project config file with placeholders; the technology-agnostic template ships it as `shipready.json`. |
+
+Outside core:
+
+| Path | Purpose |
+| --- | --- |
+| `docs/STACK-PACK-GUIDE.md`, `.tr.md` | Contract for writing a stack pack for any technology: commands, secure default and test per requirement, CI, acceptance and sabotage check. Projects get it in `.shipready/docs/`. |
+| `agnostic/` | Root files only the technology-agnostic template has: README.md, README.tr.md, .gitignore. |
+| `scripts/new-project.*`, `scripts/export-template.*`, `scripts/sync-core.*` | Create a project, export a template repository, update a project's core. Shared logic in `scripts/lib/layout.*`. |
 
 ## Requirements on the machine
 
@@ -73,8 +135,9 @@ pwsh .shipready/scripts/preflight.ps1
 
 ## Adopt core without a stack pack
 
-Run from the new project's root, with this repository checked out at `$SHIPREADY`
-(Git Bash on Windows):
+The simplest way is the technology-agnostic template: export it (above) into a new folder and
+follow its README. To add core to an existing repository by hand instead, run from the project's
+root, with this repository checked out at `$SHIPREADY` (Git Bash on Windows):
 
 ```bash
 mkdir -p .shipready .claude/hooks .claude/agents .github/workflows docs/adr
@@ -106,10 +169,9 @@ and a filled-in `shipready.json`.
 
 ### Sync later
 
-Re-copy only the files a project should not customise: `.shipready/`, `.claude/hooks/`,
-`.claude/agents/security-reviewer.md` and `.github/workflows/shipready-security.yml`. Review the
-diff with `git diff` before committing. Merge changes to `.claude/settings.json`, `lefthook.yml`,
-`ci.yml` and `dependabot.yml` by hand, because projects extend them.
+Run `scripts/sync-core.ps1 -Project <project>` (see "How updates flow" above). It also adds
+`.shipready/docs/` (the stack pack guide) and `.shipready/VERSION`, which the manual copy above
+does not.
 
 ## Run preflight
 
@@ -166,9 +228,11 @@ them in sync with `core/ci/shipready-security.yml`.
 
 ## Add a stack pack
 
-Create `stacks/<name>/` and follow the contract in [stacks/README.md](stacks/README.md): a secure
-template, a named test per `test` requirement, a `shipready.json`, CI setup steps, Dependabot
-entries and a README that maps each requirement ID to code and test.
+Create `stacks/<name>/` and follow the [stack pack guide](docs/STACK-PACK-GUIDE.md) (Turkish:
+[docs/STACK-PACK-GUIDE.tr.md](docs/STACK-PACK-GUIDE.tr.md)) and the summary in
+[stacks/README.md](stacks/README.md): a secure template, a named test per `test` requirement, a
+`shipready.json`, CI setup steps, Dependabot entries and a README that maps each requirement ID to
+code and test. The guide doubles as instructions for an AI coding assistant that generates a pack.
 
 ## License
 

@@ -6,6 +6,9 @@ placeholder to replace, the security controls and their tests are not.
 
 This project uses shipready. Requirements live in `.shipready/requirements.md`, the definition of
 done in `.shipready/definition-of-done.md`, the spec in `SPEC.md`, decisions in `docs/adr/`.
+New security controls follow `.shipready/docs/STACK-PACK-GUIDE.md` (secure default and test per
+requirement). Do not edit `.shipready/`, `.claude/hooks/` or
+`.github/workflows/shipready-security.yml`; they are replaced when shipready core is updated.
 
 ## Commands
 
@@ -15,7 +18,8 @@ Keep this list and that file in sync.
 | Purpose | Command |
 | --- | --- |
 | Install dependencies | `dotnet tool restore && dotnet restore App.slnx && npm ci --prefix web` |
-| Create local secrets | `pwsh scripts/setup-secrets.ps1` (or `bash scripts/setup-secrets.sh`) |
+| First run on a machine (install, secrets, git hooks) | `pwsh .shipready/scripts/first-run.ps1` (or `bash .shipready/scripts/first-run.sh`) |
+| Create local secrets only | `pwsh scripts/setup-secrets.ps1` (or `bash scripts/setup-secrets.sh`) |
 | Build | `dotnet build App.slnx && npm --prefix web run build` |
 | Lint and format check | `dotnet format App.slnx --verify-no-changes && npm --prefix web run lint` |
 | Format (write) | `dotnet format App.slnx` |

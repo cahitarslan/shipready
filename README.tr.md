@@ -36,15 +36,70 @@ bash scripts/new-project.sh ~/projects/my-app                     # bash / Git B
 ```
 
 Bu komut `dotnet-react` şablonunu kopyalar (başka bir paket için `-Stack` / `--stack`), core'u
-ekler (`.shipready/`, `.claude/`, `lefthook.yml`, CI iş akışları, Dependabot), paketleri geri
-yükler, git'e asla girmeyen yerel gizli değerleri üretir, `git init` ve `lefthook install`
-çalıştırır ve ilk commit'i hook'lardan geçirerek yapar. Sonra:
+ekler (`.shipready/`, `.claude/`, `lefthook.yml`, CI iş akışları, Dependabot), `git init` ve
+`.shipready/scripts/first-run` çalıştırır (paketleri geri yükler, git'e asla girmeyen yerel gizli
+değerleri üretir, `lefthook install` çalıştırır) ve ilk commit'i hook'lardan geçirerek yapar.
+Sonra:
 
 ```bash
 cd my-app
 docker compose up --build -d
 pwsh .shipready/scripts/preflight.ps1
 ```
+
+## GitHub şablon depoları ve güncellemelerin akışı
+
+GitHub şablon depoları (template repositories) bir depoyu olduğu gibi kopyalar. Bu yüzden şablon
+deposunun kökünde, bu deponun `core/` kaynak düzeni değil, benimsenmiş proje düzeni
+(`.shipready/`, `.claude/`, `lefthook.yml`, `.github/`, `CLAUDE.md`, `SPEC.md`,
+`shipready.json`, ...) hazır durmalıdır. Dışa aktarma betiği tam olarak bunu yazar:
+
+```powershell
+pwsh scripts/export-template.ps1 -Out D:\Projects\shipready-template                          # teknolojiden bağımsız
+pwsh scripts/export-template.ps1 -Out D:\Projects\shipready-dotnet-react -Stack dotnet-react  # stack paketiyle
+```
+
+```bash
+bash scripts/export-template.sh --out ~/src/shipready-template
+bash scripts/export-template.sh --out ~/src/shipready-dotnet-react --stack dotnet-react
+```
+
+Dışa aktarma yalnızca git'in izlediği dosyaları kopyalar, commit edilmemiş değişiklik olan bir
+kopyayı reddeder (`-AllowDirty` / `--allow-dirty` verilmedikçe) ve belirlenimcidir
+(deterministic): aynı commit aynı dosyaları verir. `.shipready/VERSION` kaynak commit'i ve stack'i
+kaydeder. Gizli değer kurulumu, `git init`, `lefthook install` ya da commit **yapmaz**; "Use this
+template" düğmesine basan kişi her makinede bir kez `.shipready/scripts/first-run.ps1` (ya da
+`.sh`) çalıştırır, sonraki adımları şablonun README dosyası anlatır. Teknolojiden bağımsız şablon
+`shipready.json` içinde yer tutucu (placeholder) komutlarla gelir; preflight bunları tanımlanmamış
+(FAIL) olarak raporlar, asla pass olarak değil.
+
+Güncellemelerin akışı:
+
+1. **Tek doğru kaynak bu depodur.** Core, stack paketleri ve yalnızca şablona ait dosyalar
+   (`agnostic/`) burada değiştirilir ve commit edilir, başka hiçbir yerde değil.
+2. **Şablon depoları üretilir, elle düzenlenmez.** Bir değişikliği yayınlamak için şablon
+   deposunu klonlayın ve yerinde yeniden üretin:
+   `pwsh scripts/export-template.ps1 -Out <şablon klonu> [-Stack <ad>] -Force`
+   (`-Force` önce `.git` dışındaki her şeyi siler, böylece kaldırılan dosyalar da kaybolur),
+   oradaki `git diff` çıktısını inceleyin, commit edip push edin. Şablonun `.shipready/VERSION`
+   dosyası artık shipready commit'ini gösterir. Şablon deposunda elle yapılan bir değişiklik bir
+   sonraki dışa aktarmada kaybolur; amaç da budur: düzeltmeler önce shipready'ye gider.
+3. **Mevcut projeler yeni core'u `sync-core` ile alır.** Bir şablondan (ya da `new-project` ile)
+   oluşturulan proje, sonraki şablon değişikliklerini kendiliğinden almaz. Güncel bir shipready
+   kopyasından `pwsh scripts/sync-core.ps1 -Project <proje>` (ya da
+   `bash scripts/sync-core.sh <proje>`) çalıştırın. Betik projede temiz bir git çalışma ağacı
+   ister, core'a ait dosyaları değiştirir (`.shipready/`, `.claude/hooks/`,
+   `.claude/agents/security-reviewer.md`, `.github/workflows/shipready-security.yml`),
+   `.shipready/VERSION` dosyasını günceller ve shipready kopyası olarak başlayıp artık farklı olan
+   projeye ait dosyaları (`.claude/settings.json`, `lefthook.yml`, `ci.yml`, `dependabot.yml`)
+   karşılaştırma komutuyla birlikte listeler; bunları elle birleştirin. `git diff` çıktısını
+   inceleyin, preflight çalıştırın, commit edin. Stack şablonunun kodu (uygulamanın kendisi) hiç
+   senkronize edilmez: oluşturulduktan sonra projeye aittir.
+
+Neden böyle: üretilen bir şablon shipready'den kopamaz, her şablon ve proje hangi shipready
+commit'ini taşıdığını söyleyebilir, shipready'ye ait dosyalarla projeye ait dosyaların ayrımı da
+bir senkronizasyonun proje emeğinin üzerine yazmasını önler. git subtree ya da submodule
+seçilmedi, çünkü her projeye shipready'nin kaynak düzenini ve geçmişini taşırdı.
 
 ## core içinde ne var
 
@@ -60,7 +115,16 @@ pwsh .shipready/scripts/preflight.ps1
 | `core/lefthook.yml` | Git hook'ları: commit öncesi staged değişikliklerde gitleaks ile format ve lint, push öncesi testler. |
 | `core/ci/` | Tekrar kullanılabilir GitHub Actions güvenlik iş akışı, tek zorunlu `ci-ok` işini içeren çağıran şablon ve Dependabot şablonu. |
 | `core/scripts/preflight.ps1`, `core/scripts/preflight.sh` | Projeyi tarayıp her gereksinim için durum yazan `preflight-report.md` üreten tek komut. |
-| `core/shipready.example.json` | Proje başına yapılandırma dosyası örneği. |
+| `core/scripts/first-run.ps1`, `core/scripts/first-run.sh` | Projenin bir makinedeki ilk çalıştırması: gerekirse `git init`, `commands.install`, stack'in gizli değer kurulumu, `lefthook install`, sonraki adımlar. |
+| `core/shipready.example.json` | Yer tutucular içeren proje yapılandırma dosyası; teknolojiden bağımsız şablon bunu `shipready.json` olarak getirir. |
+
+core dışında:
+
+| Yol | Amaç |
+| --- | --- |
+| `docs/STACK-PACK-GUIDE.md`, `.tr.md` | Herhangi bir teknoloji için stack paketi yazma sözleşmesi: komutlar, gereksinim başına güvenli varsayılan ve test, CI, kabul ölçütü ve sabotaj denetimi. Projelerde `.shipready/docs/` altında bulunur. |
+| `agnostic/` | Yalnızca teknolojiden bağımsız şablonda olan kök dosyalar: README.md, README.tr.md, .gitignore. |
+| `scripts/new-project.*`, `scripts/export-template.*`, `scripts/sync-core.*` | Proje oluşturur, şablon deposu dışa aktarır, projenin core'unu günceller. Ortak mantık `scripts/lib/layout.*` içinde. |
 
 ## Makinede gerekenler
 
@@ -73,7 +137,9 @@ pwsh .shipready/scripts/preflight.ps1
 
 ## core'u stack paketi olmadan almak
 
-Yeni projenin kök klasöründe, bu depo `$SHIPREADY` yolunda klonlanmışken (Windows'ta Git Bash):
+En kolay yol teknolojiden bağımsız şablondur: onu (yukarıdaki gibi) yeni bir klasöre dışa aktarın
+ve README dosyasını izleyin. Core'u mevcut bir depoya elle eklemek için projenin kök klasöründe, bu
+depo `$SHIPREADY` yolunda klonlanmışken (Windows'ta Git Bash):
 
 ```bash
 mkdir -p .shipready .claude/hooks .claude/agents .github/workflows docs/adr
@@ -105,11 +171,9 @@ Bir stack paketi varsa bunun yerine `scripts/new-project.*` kullanın; şablonda
 
 ### Sonradan senkronize etmek
 
-Sadece projenin özelleştirmemesi gereken dosyaları yeniden kopyalayın: `.shipready/`,
-`.claude/hooks/`, `.claude/agents/security-reviewer.md` ve
-`.github/workflows/shipready-security.yml`. Commit etmeden önce farkı `git diff` ile inceleyin.
-`.claude/settings.json`, `lefthook.yml`, `ci.yml` ve `dependabot.yml` değişikliklerini elle
-birleştirin, çünkü projeler bunları genişletir.
+`scripts/sync-core.ps1 -Project <proje>` çalıştırın (yukarıdaki "Güncellemelerin akışı"
+bölümüne bakın). Betik, yukarıdaki elle kopyalamanın eklemediği `.shipready/docs/` (stack paketi
+rehberi) ve `.shipready/VERSION` dosyalarını da ekler.
 
 ## preflight çalıştırmak
 
@@ -164,10 +228,12 @@ içinde; bunları `core/ci/shipready-security.yml` ile uyumlu tutun.
 
 ## Stack paketi eklemek
 
-`stacks/<ad>/` klasörünü oluşturun ve [stacks/README.md](stacks/README.md) içindeki sözleşmeyi
-izleyin: güvenli bir şablon, `test` ile kanıtlanan her gereksinim için isimli bir test, bir
-`shipready.json`, CI kurulum adımları, Dependabot girdileri ve her gereksinim kimliğini koda ve
-teste eşleyen bir README.
+`stacks/<ad>/` klasörünü oluşturun ve [stack paketi rehberini](docs/STACK-PACK-GUIDE.tr.md)
+(İngilizcesi: [docs/STACK-PACK-GUIDE.md](docs/STACK-PACK-GUIDE.md)) ve
+[stacks/README.md](stacks/README.md) içindeki özeti izleyin: güvenli bir şablon, `test` ile
+kanıtlanan her gereksinim için isimli bir test, bir `shipready.json`, CI kurulum adımları,
+Dependabot girdileri ve her gereksinim kimliğini koda ve teste eşleyen bir README. Rehber, paket
+üreten bir yapay zeka kodlama asistanı için talimat olarak da kullanılabilir.
 
 ## Lisans
 
